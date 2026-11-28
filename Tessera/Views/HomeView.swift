@@ -7,7 +7,8 @@ struct HomeView: View {
     @State private var showPicker = false
     @State private var filter: PHPickerFilter = .any(of: [.images, .videos])
     @State private var format = AspectFormat.all[0]
-    @State private var countFilter = 0
+    @State private var showMoreLayouts = false
+    @State private var expandedCounts: Set<Int> = []
     @State private var renaming: ProjectSummary?
     @State private var renameText = ""
     @State private var deleting: ProjectSummary?
@@ -17,6 +18,8 @@ struct HomeView: View {
 
     private var store: ProjectStore { ProjectStore.shared }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
+
+    @State private var scroll = ScrollPosition(edge: .top)
 
     var body: some View {
         ScrollView {
@@ -30,6 +33,7 @@ struct HomeView: View {
             .padding(.vertical, 16)
         }
         .scrollIndicators(.hidden)
+        .scrollPosition($scroll)
         .background(Theme.bg.ignoresSafeArea())
         .photosPicker(isPresented: $showPicker, selection: $pickerItems, maxSelectionCount: LayoutCatalog.maxCells,
                       selectionBehavior: .ordered, matching: filter, preferredItemEncoding: .current)
@@ -60,6 +64,14 @@ struct HomeView: View {
             Text("This can't be undone. Your originals in Photos aren't affected.")
         }
         #if DEBUG
+        .task {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-morelayouts") { showMoreLayouts = true; expandedCounts = [3] }
+            if args.contains("-scrolltemplates") {
+                try? await Task.sleep(for: .milliseconds(300))
+                scroll.scrollTo(edge: .bottom)
+            }
+        }
         .task {
             if DemoContent.isPersistTest { await DemoContent.runPersistenceTest(); return }
             if DemoContent.isFeatureTest { await DemoContent.runFeatureTest(); return }
@@ -226,39 +238,85 @@ struct HomeView: View {
         }
     }
 
-    private var templates: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Templates").font(.title3.bold()).padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    Chip(title: "All", selected: countFilter == 0) { countFilter = 0 }
-                    ForEach(1...LayoutCatalog.maxCells, id: \.self) { n in
-                        Chip(title: "\(n)", selected: countFilter == n) { countFilter = n }
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-            .scrollIndicators(.hidden)
+    /// Counts shown as rows straight away; the rest sit behind "More layouts".
+    /// A single-photo layout isn't listed here, but the editor and New Collage still support it.
+    private static let mainCounts = Array(2...6)
+    private static let moreCounts = Array(7...LayoutCatalog.maxCells)
 
-            LazyVStack(alignment: .leading, spacing: 20) {
-                ForEach(countFilter == 0 ? Array(1...LayoutCatalog.maxCells) : [countFilter], id: \.self) { n in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(n == 1 ? "1 cell" : "\(n) cells")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(LayoutCatalog.templates(for: n)) { t in
-                                TemplateThumb(layout: t.root, ratio: format.ratio, background: Theme.card)
-                                    .shadow(color: Theme.cardShadow, radius: 4, y: 1)
-                                    .aspectRatio(1, contentMode: .fit)
-                                    .onTapGesture { editor = EditorModel(template: t, format: format) }
-                            }
-                        }
-                    }
-                }
+    private var templates: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Templates").font(.title3.bold()).padding(.horizontal, 20)
+
+            ForEach(Self.mainCounts, id: \.self) { n in templateSection(n) }
+
+            if showMoreLayouts {
+                ForEach(Self.moreCounts, id: \.self) { n in templateSection(n) }
             }
+
+            Button {
+                withAnimation(.spring(duration: 0.35)) { showMoreLayouts.toggle() }
+            } label: {
+                HStack(spacing: 8) {
+                    Text(showMoreLayouts ? "Fewer layouts" : "More layouts · 7–12 photos")
+                    Image(systemName: showMoreLayouts ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 13, weight: .bold))
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(maxWidth: .infinity)
+                .frame(height: 48)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.card))
+                .shadow(color: Theme.cardShadow, radius: 4, y: 1)
+            }
+            .buttonStyle(.plain)
             .padding(.horizontal, 20)
         }
+    }
+
+    /// One row per photo count; "See all" expands it into a grid in place.
+    private func templateSection(_ n: Int) -> some View {
+        let expanded = expandedCounts.contains(n)
+        let list = LayoutCatalog.templates(for: n)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(n) photos").font(.subheadline.weight(.semibold))
+                Spacer()
+                Button(expanded ? "Show less" : "See all") {
+                    withAnimation(.spring(duration: 0.35)) {
+                        if expanded { expandedCounts.remove(n) } else { expandedCounts.insert(n) }
+                    }
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 20)
+
+            if expanded {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(list) { t in templateTile(t) }
+                }
+                .padding(.horizontal, 20)
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(list) { t in templateTile(t).frame(width: 76, height: 76) }
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 4)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    private func templateTile(_ t: LayoutTemplate) -> some View {
+        TemplateThumb(layout: t.root, ratio: format.ratio, background: Theme.card)
+            .shadow(color: Theme.cardShadow, radius: 4, y: 1)
+            .aspectRatio(1, contentMode: .fit)
+            .contentShape(Rectangle())
+            .onTapGesture { editor = EditorModel(template: t, format: format) }
+            .accessibilityLabel("\(t.count)-photo layout")
+            .accessibilityAddTraits(.isButton)
     }
 }
 
