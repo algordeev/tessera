@@ -7,7 +7,7 @@ SwiftUI app for iOS 18+, in light and dark mode. No third-party dependencies.
 1. Copy `Signing.local.xcconfig.example` to `Signing.local.xcconfig` and put your Apple Developer
    Team ID in it. That file is git-ignored, so your Team ID never gets committed.
    (Don't pick the team in Xcode's Signing & Capabilities tab: Xcode would write the ID into the project file.)
-2. Open `Tessera.xcodeproj` in Xcode and change the bundle identifier `com.yourname.tessera` to something unique.
+2. Open `Tessera.xcodeproj` in Xcode. The bundle identifier is `com.algordeev.tessera`; if you build your own copy, change it to an ID you own.
 3. Pick your iPhone as the run destination and press **Run**.
 
 Video export is much faster on a real device than in the Simulator, because the Simulator has no hardware HEVC encoder.
