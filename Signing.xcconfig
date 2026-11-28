@@ -1,0 +1,4 @@
+// Code signing settings.
+// Your personal Team ID lives in Signing.local.xcconfig, which is git-ignored.
+// To set it up, copy Signing.local.xcconfig.example to Signing.local.xcconfig and fill in your Team ID.
+#include? "Signing.local.xcconfig"

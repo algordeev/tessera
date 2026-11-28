@@ -1,0 +1,14 @@
+# macOS
+.DS_Store
+
+# Xcode user state & build output
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Personal signing settings
+Signing.local.xcconfig
