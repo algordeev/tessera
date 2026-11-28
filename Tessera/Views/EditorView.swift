@@ -83,6 +83,10 @@ struct EditorView: View {
         .onChange(of: model.doc.volumeKey) { _, _ in model.engine.applyVolumes(model.doc) }
         .task {
             #if DEBUG
+            if Screenshots.pending != nil {
+                model.engine.sync(with: model.doc)
+                await Screenshots.apply(to: model, setTab: { tab = $0 }, showExport: { showExport = true })
+            }
             if ProcessInfo.processInfo.arguments.contains("-rotatepanel") {
                 model.selectedCell = 1
                 model.doc.cells[1].rotation = 12

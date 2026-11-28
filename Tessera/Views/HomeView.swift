@@ -73,6 +73,15 @@ struct HomeView: View {
             }
         }
         .task {
+            if let scene = Screenshots.scene, editor == nil {
+                guard let ids = await Screenshots.prepare() else { return }
+                guard scene != .home else { await Screenshots.markReady(); return }
+                Screenshots.pending = scene
+                if let file = ProjectStore.shared.load(scene == .ratio ? ids.story : ids.hero) {
+                    editor = EditorModel(project: file)
+                }
+                return
+            }
             if DemoContent.isPersistTest { await DemoContent.runPersistenceTest(); return }
             if DemoContent.isFeatureTest { await DemoContent.runFeatureTest(); return }
             guard DemoContent.isDemo, editor == nil, let model = await DemoContent.makeModel() else { return }
