@@ -9,6 +9,71 @@ enum DemoContent {
     static var isDemo: Bool { ProcessInfo.processInfo.arguments.contains("-demo") || isSelfTest }
     static var isSelfTest: Bool { ProcessInfo.processInfo.arguments.contains("-selftest") }
     static var isPersistTest: Bool { ProcessInfo.processInfo.arguments.contains("-persisttest") }
+    static var isFeatureTest: Bool { ProcessInfo.processInfo.arguments.contains("-featuretest") }
+
+    /// Speed + free rotation checks. Report: Documents/featuretest.txt, plus rotated.jpg and speed frames.
+    @MainActor
+    static func runFeatureTest() async {
+        var r: [String] = []
+        defer { try? r.joined(separator: "\n").write(to: documents.appendingPathComponent("featuretest.txt"), atomically: true, encoding: .utf8) }
+        let store = ProjectStore.shared
+
+        // 1. Projects saved before this change still load.
+        let loaded = store.projects.compactMap { store.load($0.id) }
+        r.append("legacy load: \(loaded.count)/\(store.projects.count) rotation=\(loaded.first?.document.cells.first?.rotation ?? -1) speed=\(loaded.first?.document.cells.first?.clips.first?.speed ?? -1)")
+
+        guard let model = await makeModel() else { r.append("DEMO FAIL"); return }
+        // 2. Speed: video 1 is 4 s, video 3 is 2.5 s.
+        model.setSpeed(2, forCell: 0)
+        r.append("speed 2x: cell0 timeline=\(model.doc.cells[0].clips[0].duration) doc.duration=\(model.doc.duration) (expect 2.0 / 2.5)")
+        model.setSpeed(0.5, forCell: 0)
+        r.append("speed 0.5x: doc.duration=\(model.doc.duration) (expect 8.0)")
+        let ref = ClipRef(owner: .cell(model.doc.cells[0].id), clipID: model.doc.cells[0].clips[0].id)
+        model.setSpeed(2, for: ref)
+        model.selectedClip = ref
+        await Task.yield()
+        // split at 1.0 s timeline = 2.0 s source at 2x
+        model.engine.sync(with: model.doc)
+        try? await Task.sleep(for: .milliseconds(400))
+        model.engine.seek(to: 1.0)
+        model.splitAtPlayhead()
+        let parts = model.doc.cells[0].clips.map { "src \($0.sourceStart)-\($0.sourceEnd) @\($0.timelineStart) x\($0.speed)" }
+        r.append("split at 1.0s: " + parts.joined(separator: " | "))
+
+        // 3. Rotation + clamping on the photo cell.
+        model.setRotation(1, 30)
+        model.doc.cells[1].offset = CGSize(width: 0.6, height: 0.6)
+        model.reclampOffset(1)
+        r.append("rotate 30 autofill: clamped offset=\(model.doc.cells[1].offset)")
+        r.append("snap 89 -> \(CollageGeometry.snappedAngle(89)), 181 -> \(CollageGeometry.normalizedAngle(181)), -180 -> \(CollageGeometry.normalizedAngle(-180))")
+
+        // 4. Round trip.
+        await model.saveNow()
+        if let file = store.load(model.id) {
+            r.append("roundtrip equal=\(file.document == model.doc) rotation=\(file.document.cells[1].rotation) speeds=\(file.document.cells[0].clips.map(\.speed))")
+        }
+
+        // 5. Photo render with rotation.
+        var photoDoc = model.doc
+        for i in photoDoc.cells.indices where photoDoc.cells[i].isVideo { photoDoc.cells[i].clear() }
+        if let data = try? await Exporter.renderPhoto(doc: photoDoc, size: CGSize(width: 800, height: 1000), format: .jpeg) {
+            try? data.write(to: documents.appendingPathComponent("rotated.jpg"))
+            r.append("rotated photo bytes=\(data.count)")
+        }
+
+        // 6. Video export with speed.
+        do {
+            let url = try await Exporter.exportVideo(doc: model.doc, size: CGSize(width: 480, height: 600), fps: 30) { _ in }
+            let dur = try await AVURLAsset(url: url).load(.duration).seconds
+            r.append("video export duration=\(String(format: "%.2f", dur)) expected=\(String(format: "%.2f", model.doc.duration))")
+            try? FileManager.default.removeItem(at: documents.appendingPathComponent("speed.mov"))
+            try? FileManager.default.copyItem(at: url, to: documents.appendingPathComponent("speed.mov"))
+        } catch {
+            r.append("VIDEO FAIL \(error)")
+        }
+        store.delete(model.id)
+        r.append("DONE")
+    }
 
     /// Saves the demo project, reloads it, and exercises duplicate / rename / delete / media cleanup.
     /// Leaves the original project saved so it shows on the home screen. Report: Documents/persisttest.txt.

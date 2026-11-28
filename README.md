@@ -18,8 +18,12 @@ Video export is much faster on a real device than in the Simulator, because the 
 - **Resizable borders**: on the Layout or Border tab, drag the white handles between cells.
 - **Formats**: 1:1, 4:5, 9:16, 3:4, 2:3, 16:9, 4:3, 3:2, 1.91:1.
 - **Border style**: inner spacing, outer padding, rounded corners, and the background/border colour.
-- **Cell editing**: drag to move and pinch to zoom media inside its frame. The cell toolbar has Replace, Fit/Fill, Rotate, Mirror,
-  Swap (tap another cell), Mute, Volume, Loop (repeat to fill the timeline), Reset and Remove.
+- **Cell editing**: drag to move, pinch to zoom, and twist with two fingers to rotate media inside its frame. The cell toolbar has
+  Replace, Fit/Fill, Rotate, Speed (videos), Mirror, Swap (tap another cell), Mute, Volume, Loop (repeat to fill the timeline), Reset and Remove.
+- **Free rotation**: a ±90° fine-tune dial (1° steps, snaps at 0° and ±90° with a haptic tick) around the current quarter turn, plus −90°/+90°, Center,
+  Fill (auto-zoom so no corners show) and Reset.
+- **Speed**: 0.25×–4× for each clip (Timeline → select a clip → Speed) or for a whole video (cell toolbar → Speed). Changing speed shifts later
+  clips so gaps stay the same. *Keep original pitch* keeps voices natural.
 - **Timeline**: one track per video cell plus a music track. It has a fixed centre playhead: scroll to scrub, pinch to zoom.
   Tap a clip to select it, then drag the white handles to trim, drag the body to move it, or use **Split** (at the playhead) and **Delete**.
   The music track shows a waveform and has volume and fade in/out.
@@ -50,6 +54,8 @@ Video export is much faster on a real device than in the Simulator, because the 
 
 - `-demo`: opens the editor with generated test videos and a photo (no photo library needed).
 - `-demo -timeline`: same, opening on the Timeline tab with a clip selected.
+- `-featuretest`: checks speed, rotation, old-project loading and exports; report in `Documents/featuretest.txt`.
+- `-demo -rotatepanel` / `-demo -speedpanel`: open the editor on the rotation or speed panel.
 - `-persisttest`: saves the demo project, reloads it, and tests duplicate/rename/delete; report in `Documents/persisttest.txt`.
 - `-selftest`: also renders a photo and a video export and writes a report to the app's `Documents/selftest.txt`.
 
@@ -62,5 +68,5 @@ Video export is much faster on a real device than in the Simulator, because the 
 
 ## Not built yet
 
-- Text, stickers, filters, speed control, transitions.
+- Text, stickers, filters, transitions.
 - Music from the Apple Music library (DRM); use files from the Files app instead.

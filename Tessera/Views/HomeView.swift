@@ -59,6 +59,7 @@ struct HomeView: View {
         #if DEBUG
         .task {
             if DemoContent.isPersistTest { await DemoContent.runPersistenceTest(); return }
+            if DemoContent.isFeatureTest { await DemoContent.runFeatureTest(); return }
             guard DemoContent.isDemo, editor == nil, let model = await DemoContent.makeModel() else { return }
             editor = model
             if DemoContent.isSelfTest { await DemoContent.runSelfTest(doc: model.doc) }

@@ -3,6 +3,15 @@ import PhotosUI
 import CoreImage
 import Observation
 
+enum CellTool: Hashable {
+    case rotate
+    case speed
+}
+
+enum Haptics {
+    static func snap() { UISelectionFeedbackGenerator().selectionChanged() }
+}
+
 enum ClipOwner: Hashable {
     case cell(UUID)
     case music
@@ -23,6 +32,12 @@ final class EditorModel: Identifiable {
     var selectedCell: Int?
     var selectedClip: ClipRef?
     var swapSource: Int?
+    /// A focused tool panel open for the selected cell (rotation dial or speed).
+    var cellTool: CellTool?
+    /// Timeline clip tools show speed instead of volume.
+    var timelineShowsSpeed = false
+    /// True while two fingers are twisting a cell on the canvas.
+    var isTwisting = false
     var isImporting = false
     var errorMessage: String?
 
@@ -120,6 +135,7 @@ final class EditorModel: Identifiable {
     }
 
     private func sanitizeSelection() {
+        if selectedCell == nil { cellTool = nil }
         if let s = selectedCell, s >= doc.cellCount || doc.cells[s].media == nil { selectedCell = nil }
         if let s = swapSource, s >= doc.cellCount { swapSource = nil }
         if let ref = selectedClip, clip(ref) == nil { selectedClip = nil }
@@ -222,12 +238,55 @@ final class EditorModel: Identifiable {
         }
     }
 
-    func rotate(_ i: Int) {
+    // MARK: Rotation
+
+    /// Sets the angle live (dial or twist); call `checkpoint()` once when the gesture starts.
+    /// Returns true when the angle landed on a snap point, for haptics.
+    @discardableResult
+    func setRotation(_ i: Int, _ degrees: Double) -> Bool {
+        let snapped = CollageGeometry.snappedAngle(CollageGeometry.normalizedAngle(degrees))
+        let wasSnap = CollageGeometry.isSnapAngle(doc.cells[i].rotation)
+        doc.cells[i].rotation = snapped
+        return CollageGeometry.isSnapAngle(snapped) && !wasSnap
+    }
+
+    func rotateBy(_ i: Int, _ delta: Double) {
         checkpoint()
         withAnimation(.spring(duration: 0.3)) {
-            doc.cells[i].quarterTurns = (doc.cells[i].quarterTurns + 1) % 4
+            doc.cells[i].rotation = CollageGeometry.normalizedAngle(doc.cells[i].rotation + delta)
+            reclampOffset(i)
+        }
+    }
+
+    func centerContent(_ i: Int) {
+        checkpoint()
+        withAnimation(.spring(duration: 0.3)) { doc.cells[i].offset = .zero }
+    }
+
+    func toggleAutoFill(_ i: Int) {
+        checkpoint()
+        withAnimation(.spring(duration: 0.3)) {
+            doc.cells[i].autoFill.toggle()
+            reclampOffset(i)
+        }
+    }
+
+    func resetRotation(_ i: Int) {
+        checkpoint()
+        withAnimation(.spring(duration: 0.3)) {
+            doc.cells[i].rotation = 0
+            doc.cells[i].autoFill = true
             doc.cells[i].offset = .zero
         }
+    }
+
+    /// Keeps the content inside its valid range after a rotation or fill change.
+    /// Cell size only matters as an aspect ratio here, so the unit layout rect is used.
+    func reclampOffset(_ i: Int) {
+        guard let media = doc.cells[i].media, i < doc.cellCount else { return }
+        let unit = doc.layout.cellRects()[i]
+        let size = CGSize(width: unit.width * doc.format.ratio * 1000, height: unit.height * 1000)
+        doc.cells[i].offset = CollageGeometry.clampedOffset(cellSize: size, mediaSize: media.pixelSize, state: doc.cells[i])
     }
 
     func mirror(_ i: Int) {
@@ -274,10 +333,12 @@ final class EditorModel: Identifiable {
         guard target > end + 0.1 else { return }
         checkpoint()
         var clips = cell.clips
+        let speed = cell.clips.max { $0.timelineEnd < $1.timelineEnd }?.speed ?? 1
         while end < target - 0.05 {
-            let length = min(media.duration, target - end)
-            clips.append(Clip(sourceStart: 0, sourceEnd: length, timelineStart: end))
-            end += length
+            let sourceLength = min(media.duration, (target - end) * speed)
+            let clip = Clip(sourceStart: 0, sourceEnd: sourceLength, timelineStart: end, speed: speed)
+            clips.append(clip)
+            end += clip.duration
         }
         doc.cells[i].clips = clips
     }
@@ -334,23 +395,23 @@ final class EditorModel: Identifiable {
 
     func trimStart(_ ref: ClipRef, base: Clip, by dt: Double) {
         let (prev, _) = neighbors(of: base, in: ref.owner)
-        var d = dt
-        d = max(d, -base.sourceStart)
+        var d = dt                                   // in timeline seconds
+        d = max(d, -base.sourceStart / base.speed)
         d = max(d, prev - base.timelineStart)
         d = min(d, base.duration - 0.25)
         update(ref) {
-            $0.sourceStart = base.sourceStart + d
+            $0.sourceStart = base.sourceStart + d * base.speed
             $0.timelineStart = base.timelineStart + d
         }
     }
 
     func trimEnd(_ ref: ClipRef, base: Clip, by dt: Double) {
         let (_, next) = neighbors(of: base, in: ref.owner)
-        var d = dt
-        d = min(d, sourceDuration(ref.owner) - base.sourceEnd)
+        var d = dt                                   // in timeline seconds
+        d = min(d, (sourceDuration(ref.owner) - base.sourceEnd) / base.speed)
         d = min(d, next - base.timelineEnd)
         d = max(d, -(base.duration - 0.25))
-        update(ref) { $0.sourceEnd = base.sourceEnd + d }
+        update(ref) { $0.sourceEnd = base.sourceEnd + d * base.speed }
     }
 
     var canSplit: Bool {
@@ -365,12 +426,43 @@ final class EditorModel: Identifiable {
         checkpoint()
         var all = clips(for: ref.owner)
         guard let i = all.firstIndex(where: { $0.id == c.id }) else { return }
-        let cut = c.sourceStart + (t - c.timelineStart)
-        let second = Clip(sourceStart: cut, sourceEnd: c.sourceEnd, timelineStart: t)
+        let cut = c.sourceStart + (t - c.timelineStart) * c.speed
+        let second = Clip(sourceStart: cut, sourceEnd: c.sourceEnd, timelineStart: t, speed: c.speed)
         all[i].sourceEnd = cut
         all.append(second)
         setClips(all, for: ref.owner)
         selectedClip = ClipRef(owner: ref.owner, clipID: second.id)
+    }
+
+    // MARK: Speed
+
+    static let speedRange: ClosedRange<Double> = 0.25...4
+
+    /// Changes one clip's speed. Later clips on the same track shift by the change in length,
+    /// so gaps between clips stay the same and nothing overlaps.
+    func setSpeed(_ speed: Double, for ref: ClipRef) {
+        let v = min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        var all = clips(for: ref.owner).sorted { $0.timelineStart < $1.timelineStart }
+        guard let i = all.firstIndex(where: { $0.id == ref.clipID }) else { return }
+        let oldEnd = all[i].timelineEnd
+        all[i].speed = v
+        let shift = all[i].timelineEnd - oldEnd
+        for j in all.indices where j > i { all[j].timelineStart += shift }
+        setClips(all, for: ref.owner)
+    }
+
+    /// Sets the same speed on every clip of a video cell, keeping the gaps between clips.
+    func setSpeed(_ speed: Double, forCell i: Int) {
+        let v = min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound)
+        var all = doc.cells[i].clips.sorted { $0.timelineStart < $1.timelineStart }
+        var shift = 0.0
+        for j in all.indices {
+            let oldLength = all[j].duration
+            all[j].timelineStart += shift
+            all[j].speed = v
+            shift += all[j].duration - oldLength
+        }
+        doc.cells[i].clips = all
     }
 
     func deleteSelectedClip() {

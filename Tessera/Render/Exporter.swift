@@ -39,9 +39,8 @@ enum Exporter {
         for (i, frame) in frames.enumerated() where i < doc.cells.count {
             let cell = doc.cells[i]
             guard let media = cell.media else { continue }
-            let content = CollageGeometry.contentRect(cell: frame, mediaSize: media.pixelSize, state: cell)
-            let pixels = CollageGeometry.orientedSize(media.pixelSize, turns: cell.quarterTurns)
-            if content.width > 0 { scale = max(scale, pixels.width / content.width) }
+            let place = CollageGeometry.placement(cell: frame, mediaSize: media.pixelSize, state: cell)
+            if place.size.width > 0 { scale = max(scale, media.pixelSize.width / place.size.width) }
         }
         if scale == 0 { scale = 2.048 }
         return clamp(CGSize(width: reference.width * scale, height: reference.height * scale), video: video)
@@ -126,6 +125,7 @@ enum Exporter {
         }
         session.videoComposition = bundle.videoComposition
         session.audioMix = bundle.audioMix
+        session.audioTimePitchAlgorithm = CompositionBuilder.pitchAlgorithm(keepPitch: doc.keepPitch)
 
         let watcher = Task {
             for await state in session.states(updateInterval: 0.15) {

@@ -55,6 +55,7 @@ struct CellView: View {
 
     @State private var dragBase: CGSize?
     @State private var zoomBase: CGFloat?
+    @State private var angleBase: Double?
     @State private var editing = false
 
     var body: some View {
@@ -75,6 +76,23 @@ struct CellView: View {
         .clipShape(shape)
         .contentShape(shape)
         .overlay {
+            if selected && (model.cellTool == .rotate || model.isTwisting) {
+                rotationGuides(angle: cell.rotation)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if interactive, cell.isVideo, let speed = cell.uniformSpeed, abs(speed - 1) > 0.001 {
+                Text(formatSpeed(speed))
+                    .font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.6)))
+                    .foregroundStyle(.white)
+                    .padding(6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay {
             if selected {
                 shape.strokeBorder(Theme.accent, lineWidth: 3)
             } else if swapping {
@@ -88,19 +106,41 @@ struct CellView: View {
 
     @ViewBuilder
     private func content(media: MediaItem, cell: CellState) -> some View {
-        let local = CGRect(origin: .zero, size: frame.size)
-        let rect = CollageGeometry.contentRect(cell: local, mediaSize: media.pixelSize, state: cell)
-        let odd = cell.quarterTurns % 2 != 0
+        let place = CollageGeometry.placement(cell: CGRect(origin: .zero, size: frame.size),
+                                              mediaSize: media.pixelSize, state: cell)
         ZStack {
             Image(uiImage: media.preview).resizable()
             if media.kind == .video, let player = model.engine.player(for: cell.id) {
                 PlayerLayerView(player: player)
             }
         }
-        .frame(width: odd ? rect.height : rect.width, height: odd ? rect.width : rect.height)
+        .frame(width: place.size.width, height: place.size.height)
         .scaleEffect(x: cell.mirrored ? -1 : 1, y: 1)
-        .rotationEffect(.degrees(Double(cell.quarterTurns) * 90))
-        .position(x: rect.midX, y: rect.midY)
+        .rotationEffect(.degrees(place.angle))
+        .position(place.center)
+    }
+
+    /// Rule-of-thirds grid and the current angle, shown while rotating.
+    private func rotationGuides(angle: Double) -> some View {
+        ZStack(alignment: .top) {
+            Canvas { ctx, size in
+                var path = Path()
+                for k in 1...2 {
+                    let x = size.width * CGFloat(k) / 3, y = size.height * CGFloat(k) / 3
+                    path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height))
+                    path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y))
+                }
+                ctx.stroke(path, with: .color(.white.opacity(0.55)), lineWidth: 1)
+            }
+            Text(formatAngle(angle))
+                .font(.system(size: 12, weight: .bold).monospacedDigit())
+                .padding(.horizontal, 9)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.black.opacity(0.65)))
+                .foregroundStyle(.white)
+                .padding(.top, 8)
+        }
+        .allowsHitTesting(false)
     }
 
     private var placeholder: some View {
@@ -148,7 +188,21 @@ struct CellView: View {
                 zoomBase = nil
                 settle()
             }
-        return drag.simultaneously(with: pinch)
+        let twist = RotateGesture(minimumAngleDelta: .degrees(2))
+            .onChanged { value in
+                begin()
+                if angleBase == nil {
+                    angleBase = model.doc.cells[index].rotation
+                    model.isTwisting = true
+                }
+                if model.setRotation(index, (angleBase ?? 0) + value.rotation.degrees) { Haptics.snap() }
+            }
+            .onEnded { _ in
+                angleBase = nil
+                model.isTwisting = false
+                settle()
+            }
+        return drag.simultaneously(with: pinch).simultaneously(with: twist)
     }
 
     private func begin() {
@@ -158,7 +212,7 @@ struct CellView: View {
     }
 
     private func settle() {
-        guard dragBase == nil, zoomBase == nil else { return }
+        guard dragBase == nil, zoomBase == nil, angleBase == nil else { return }
         editing = false
         let cell = model.doc.cells[index]
         guard let media = cell.media else { return }

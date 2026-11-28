@@ -148,7 +148,10 @@ struct CellToolbar: View {
                                icon: cell.fit ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
                         model.toggleFit(index)
                     }
-                    ToolButton(title: "Rotate", icon: "rotate.right") { model.rotate(index) }
+                    ToolButton(title: "Rotate", icon: "rotate.right") { model.cellTool = .rotate }
+                    if cell.isVideo {
+                        ToolButton(title: "Speed", icon: "gauge.with.dots.needle.67percent") { model.cellTool = .speed }
+                    }
                     ToolButton(title: "Mirror", icon: "arrow.left.and.right.righttriangle.left.righttriangle.right",
                                active: cell.mirrored) { model.mirror(index) }
                     ToolButton(title: "Swap", icon: "arrow.triangle.swap") {

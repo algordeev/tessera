@@ -14,6 +14,7 @@ final class PlaybackEngine {
     @ObservationIgnored private var musicPlayer: AVPlayer?
     @ObservationIgnored private var keys: [UUID: CollageDocument.CellKey] = [:]
     @ObservationIgnored private var musicKey: MusicTrack?
+    @ObservationIgnored private var musicPitchKey = true
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var clockHost: Double = 0
     @ObservationIgnored private var clockMedia: Double = 0
@@ -43,7 +44,7 @@ final class PlaybackEngine {
                 next[cell.id] = p
                 continue
             }
-            guard let item = try? await CompositionBuilder.previewItem(for: cell) else { continue }
+            guard let item = try? await CompositionBuilder.previewItem(for: cell, keepPitch: doc.keepPitch) else { continue }
             if Task.isCancelled { return }
             let p = players[cell.id] ?? Self.makePlayer()
             p.replaceCurrentItem(with: item)
@@ -56,9 +57,10 @@ final class PlaybackEngine {
         }
         players = next
 
-        if doc.music != musicKey {
+        if doc.music != musicKey || doc.keepPitch != musicPitchKey {
             musicKey = doc.music
-            if let music = doc.music, let item = try? await CompositionBuilder.musicPreviewItem(music) {
+            musicPitchKey = doc.keepPitch
+            if let music = doc.music, let item = try? await CompositionBuilder.musicPreviewItem(music, keepPitch: doc.keepPitch) {
                 let p = musicPlayer ?? Self.makePlayer()
                 p.replaceCurrentItem(with: item)
                 musicPlayer = p
@@ -67,6 +69,8 @@ final class PlaybackEngine {
             }
         }
 
+        let algorithm = CompositionBuilder.pitchAlgorithm(keepPitch: doc.keepPitch)
+        for p in players.values { p.currentItem?.audioTimePitchAlgorithm = algorithm }
         applyVolumes(doc)
         seek(to: currentTime)
         if resume { play() }

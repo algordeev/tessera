@@ -6,7 +6,8 @@ enum CompositionBuilder {
         CMTime(seconds: seconds, preferredTimescale: 600)
     }
 
-    /// Lays clips onto a composition track at their timeline positions, filling gaps with empty edits.
+    /// Lays clips onto a composition track at their timeline positions, filling gaps with empty edits
+    /// and stretching or squeezing each clip by its speed.
     static func insert(clips: [Clip], source: AVAssetTrack, into track: AVMutableCompositionTrack, sourceDuration: Double) throws {
         var cursor = CMTime.zero
         for clip in clips.sorted(by: { $0.timelineStart < $1.timelineStart }) {
@@ -20,8 +21,17 @@ enum CompositionBuilder {
             }
             let range = CMTimeRange(start: cm(s), end: cm(e))
             try track.insertTimeRange(range, of: source, at: cursor)
-            cursor = CMTimeAdd(cursor, range.duration)
+            var placed = range.duration
+            if abs(clip.speed - 1) > 0.001 {
+                placed = CMTime(seconds: range.duration.seconds / clip.speed, preferredTimescale: 6000)
+                track.scaleTimeRange(CMTimeRange(start: cursor, duration: range.duration), toDuration: placed)
+            }
+            cursor = CMTimeAdd(cursor, placed)
         }
+    }
+
+    static func pitchAlgorithm(keepPitch: Bool) -> AVAudioTimePitchAlgorithm {
+        keepPitch ? .spectral : .varispeed
     }
 
     static func end(of track: AVAssetTrack, fallback: Double) async throws -> Double {
@@ -33,7 +43,7 @@ enum CompositionBuilder {
     // MARK: Preview
 
     /// A player item for one cell, laid out on the collage timeline (time 0 = collage start).
-    @MainActor static func previewItem(for cell: CellState) async throws -> AVPlayerItem? {
+    @MainActor static func previewItem(for cell: CellState, keepPitch: Bool) async throws -> AVPlayerItem? {
         guard let media = cell.media, media.kind == .video, !cell.clips.isEmpty else { return nil }
         let asset = AVURLAsset(url: media.url)
         let comp = AVMutableComposition()
@@ -48,13 +58,16 @@ enum CompositionBuilder {
            let at = comp.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             try insert(clips: cell.clips, source: srcA, into: at, sourceDuration: try await end(of: srcA, fallback: media.duration))
         }
-        return AVPlayerItem(asset: comp)
+        let item = AVPlayerItem(asset: comp)
+        item.audioTimePitchAlgorithm = pitchAlgorithm(keepPitch: keepPitch)
+        return item
     }
 
-    @MainActor static func musicPreviewItem(_ music: MusicTrack) async throws -> AVPlayerItem? {
+    @MainActor static func musicPreviewItem(_ music: MusicTrack, keepPitch: Bool) async throws -> AVPlayerItem? {
         let comp = AVMutableComposition()
         guard let params = try await addMusic(music, to: comp) else { return nil }
         let item = AVPlayerItem(asset: comp)
+        item.audioTimePitchAlgorithm = pitchAlgorithm(keepPitch: keepPitch)
         let mix = AVMutableAudioMix()
         mix.inputParameters = [params]
         item.audioMix = mix
@@ -119,9 +132,8 @@ enum CompositionBuilder {
                 guard var image = CIImage(contentsOf: media.url, options: [.applyOrientationProperty: true]) else {
                     sources.append(.none); continue
                 }
-                let content = CollageGeometry.contentRect(cell: frames[i], mediaSize: media.pixelSize, state: cell)
-                let targetWidth = cell.quarterTurns % 2 == 0 ? content.width : content.height
-                let scale = targetWidth / image.extent.width
+                let place = CollageGeometry.placement(cell: frames[i], mediaSize: media.pixelSize, state: cell)
+                let scale = place.size.width / image.extent.width
                 if scale < 1 {
                     image = image.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1])
                 }

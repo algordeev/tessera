@@ -75,6 +75,7 @@ struct EditorView: View {
             }
         }
         .onChange(of: model.doc) { _, _ in model.scheduleSave() }
+        .onChange(of: model.selectedCell) { _, _ in model.cellTool = nil }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { Task { await model.saveNow() } }
         }
@@ -82,7 +83,18 @@ struct EditorView: View {
         .onChange(of: model.doc.volumeKey) { _, _ in model.engine.applyVolumes(model.doc) }
         .task {
             #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-timeline") {
+            if ProcessInfo.processInfo.arguments.contains("-rotatepanel") {
+                model.selectedCell = 1
+                model.doc.cells[1].rotation = 12
+                try? await Task.sleep(for: .milliseconds(100))
+                model.cellTool = .rotate
+            }
+            if ProcessInfo.processInfo.arguments.contains("-speedpanel") {
+                tab = .timeline
+                model.setSpeed(2, forCell: 0)
+                model.timelineShowsSpeed = true
+            }
+            if ProcessInfo.processInfo.arguments.contains("-timeline") || ProcessInfo.processInfo.arguments.contains("-speedpanel") {
                 tab = .timeline
                 if let first = model.doc.cells.first, let clip = first.clips.first {
                     model.selectedClip = ClipRef(owner: .cell(first.id), clipID: clip.id)
@@ -148,19 +160,42 @@ struct EditorView: View {
                 if model.swapSource != nil {
                     swapBanner
                 } else if let i = model.selectedCell, i < model.doc.cellCount, model.doc.cells[i].media != nil {
-                    CellToolbar(model: model, index: i,
-                                onReplace: { openPicker(for: i) },
-                                onTimeline: { model.selectedCell = nil; tab = .timeline })
+                    switch model.cellTool {
+                    case .rotate:
+                        RotatePanel(model: model, index: i)
+                    case .speed where model.doc.cells[i].isVideo:
+                        CellSpeedPanel(model: model, index: i)
+                    default:
+                        CellToolbar(model: model, index: i,
+                                    onReplace: { openPicker(for: i) },
+                                    onTimeline: { model.selectedCell = nil; tab = .timeline })
+                    }
                 } else {
                     panel
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: tab == .timeline ? 290 : 160)
+            .frame(height: bottomPanelHeight)
+            .animation(.spring(duration: 0.3), value: bottomPanelHeight)
 
             tabBar
         }
         .background(Theme.panel.ignoresSafeArea(edges: .bottom))
+    }
+
+    private var bottomPanelHeight: CGFloat {
+        if model.swapSource == nil, let i = model.selectedCell, i < model.doc.cellCount, model.doc.cells[i].media != nil {
+            switch model.cellTool {
+            case .rotate: return 290
+            case .speed: return 220
+            default: break
+            }
+            return tab == .timeline ? 290 : 160
+        }
+        if tab == .timeline {
+            return model.selectedClip != nil && model.timelineShowsSpeed ? 400 : 290
+        }
+        return 160
     }
 
     @ViewBuilder

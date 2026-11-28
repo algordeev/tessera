@@ -53,20 +53,21 @@ enum CollageRenderer {
             if state.mirrored {
                 img = img.transformed(by: CGAffineTransform(scaleX: -1, y: 1).translatedBy(x: -img.extent.width, y: 0))
             }
-            for _ in 0..<(state.quarterTurns % 4) {
-                img = img.transformed(by: CGAffineTransform(rotationAngle: -.pi / 2))
-                img = img.transformed(by: CGAffineTransform(translationX: -img.extent.minX, y: -img.extent.minY))
-            }
 
-            let contentTL = CollageGeometry.contentRect(cell: frameTL, mediaSize: img.extent.size, state: state)
-            let content = flip(contentTL)
-            let scale = content.width / img.extent.width
+            let place = CollageGeometry.placement(cell: frameTL, mediaSize: img.extent.size, state: state)
+            let scale = place.size.width / img.extent.width
             if scale < 0.999 {
                 img = img.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: scale, kCIInputAspectRatioKey: 1])
             } else if scale > 1.001 {
                 img = img.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
             }
-            img = img.transformed(by: CGAffineTransform(translationX: content.minX - img.extent.minX, y: content.minY - img.extent.minY))
+            // Rotate about the content's centre, then move that centre onto the cell.
+            // UI angles are clockwise with y down; Core Image is y up, so the sign flips.
+            let centered = img.transformed(by: CGAffineTransform(translationX: -img.extent.midX, y: -img.extent.midY))
+            let rotated = abs(place.angle) > 0.001
+                ? centered.transformed(by: CGAffineTransform(rotationAngle: -place.angle * .pi / 180))
+                : centered
+            img = rotated.transformed(by: CGAffineTransform(translationX: place.center.x, y: size.height - place.center.y))
 
             let cellRect = flip(frameTL)
             let radius = CollageGeometry.cornerRadius(scene.corner, canvas: size, cell: frameTL)

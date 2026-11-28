@@ -78,15 +78,36 @@ struct MediaItem: Identifiable, Hashable, Codable {
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
-/// A piece of source media placed on the timeline.
+/// A piece of source media placed on the timeline, optionally sped up or slowed down.
 struct Clip: Identifiable, Hashable, Codable {
     var id = UUID()
     var sourceStart: Double
     var sourceEnd: Double
     var timelineStart: Double
+    var speed: Double = 1          // 0.25...4
 
-    var duration: Double { sourceEnd - sourceStart }
+    init(sourceStart: Double, sourceEnd: Double, timelineStart: Double, speed: Double = 1) {
+        self.sourceStart = sourceStart
+        self.sourceEnd = sourceEnd
+        self.timelineStart = timelineStart
+        self.speed = speed
+    }
+
+    /// Length of source media used.
+    var sourceDuration: Double { sourceEnd - sourceStart }
+    /// Length on the timeline (after speed).
+    var duration: Double { sourceDuration / speed }
     var timelineEnd: Double { timelineStart + duration }
+
+    // Older saves have no `speed`.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        sourceStart = try c.decode(Double.self, forKey: .sourceStart)
+        sourceEnd = try c.decode(Double.self, forKey: .sourceEnd)
+        timelineStart = try c.decode(Double.self, forKey: .timelineStart)
+        speed = try c.decodeIfPresent(Double.self, forKey: .speed) ?? 1
+    }
 }
 
 struct CellState: Identifiable, Hashable, Codable {
@@ -94,14 +115,23 @@ struct CellState: Identifiable, Hashable, Codable {
     var media: MediaItem?
     var zoom: CGFloat = 1
     var offset: CGSize = .zero     // content centre offset, as a fraction of the cell size
-    var quarterTurns: Int = 0      // clockwise 90° steps, 0...3
+    var rotation: Double = 0       // degrees clockwise, -180...180
+    var autoFill = true            // zoom in so rotation never shows empty corners
     var mirrored = false
     var fit = false                // aspect-fit instead of aspect-fill
     var clips: [Clip] = []
     var volume: Float = 1
     var muted = false
 
+    init() {}
+
     var isVideo: Bool { media?.kind == .video }
+
+    /// The speed shared by all clips, or nil when they differ.
+    var uniformSpeed: Double? {
+        guard let first = clips.first?.speed else { return nil }
+        return clips.allSatisfy { abs($0.speed - first) < 0.001 } ? first : nil
+    }
 
     mutating func assign(_ m: MediaItem) {
         media = m
@@ -113,7 +143,8 @@ struct CellState: Identifiable, Hashable, Codable {
     mutating func resetTransform() {
         zoom = 1
         offset = .zero
-        quarterTurns = 0
+        rotation = 0
+        autoFill = true
         mirrored = false
     }
 
@@ -124,6 +155,30 @@ struct CellState: Identifiable, Hashable, Codable {
         fit = false
         volume = 1
         muted = false
+    }
+
+    private enum LegacyKeys: String, CodingKey { case quarterTurns }
+
+    // Older saves stored 90° steps as `quarterTurns` and have no `rotation`/`autoFill`.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        media = try c.decodeIfPresent(MediaItem.self, forKey: .media)
+        zoom = try c.decodeIfPresent(CGFloat.self, forKey: .zoom) ?? 1
+        offset = try c.decodeIfPresent(CGSize.self, forKey: .offset) ?? .zero
+        if let r = try c.decodeIfPresent(Double.self, forKey: .rotation) {
+            rotation = r
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+            let turns = try legacy.decodeIfPresent(Int.self, forKey: .quarterTurns) ?? 0
+            rotation = CollageGeometry.normalizedAngle(Double(turns) * 90)
+        }
+        autoFill = try c.decodeIfPresent(Bool.self, forKey: .autoFill) ?? true
+        mirrored = try c.decodeIfPresent(Bool.self, forKey: .mirrored) ?? false
+        fit = try c.decodeIfPresent(Bool.self, forKey: .fit) ?? false
+        clips = try c.decodeIfPresent([Clip].self, forKey: .clips) ?? []
+        volume = try c.decodeIfPresent(Float.self, forKey: .volume) ?? 1
+        muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
     }
 }
 
@@ -155,11 +210,25 @@ struct CollageDocument: Hashable, Codable {
     var cornerRadius: CGFloat = 0
     var background: RGBAColor = .white
     var music: MusicTrack?
+    var keepPitch = true                // keep voices natural when clips are sped up or slowed down
 
     init(format: AspectFormat, layout: LayoutNode) {
         self.format = format
         self.layout = layout
         self.cells = (0..<layout.leafCount).map { _ in CellState() }
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        format = try c.decode(AspectFormat.self, forKey: .format)
+        layout = try c.decode(LayoutNode.self, forKey: .layout)
+        cells = try c.decode([CellState].self, forKey: .cells)
+        innerSpacing = try c.decodeIfPresent(CGFloat.self, forKey: .innerSpacing) ?? 0.012
+        outerPadding = try c.decodeIfPresent(CGFloat.self, forKey: .outerPadding) ?? 0.012
+        cornerRadius = try c.decodeIfPresent(CGFloat.self, forKey: .cornerRadius) ?? 0
+        background = try c.decodeIfPresent(RGBAColor.self, forKey: .background) ?? .white
+        music = try c.decodeIfPresent(MusicTrack.self, forKey: .music)
+        keepPitch = try c.decodeIfPresent(Bool.self, forKey: .keepPitch) ?? true
     }
 
     var cellCount: Int { layout.leafCount }
@@ -191,6 +260,7 @@ struct CollageDocument: Hashable, Codable {
     struct PlaybackKey: Hashable {
         var cells: [CellKey]
         var music: MusicTrack?
+        var keepPitch: Bool
     }
 
     struct VolumeKey: Hashable {
@@ -200,7 +270,7 @@ struct CollageDocument: Hashable, Codable {
     }
 
     var playbackKey: PlaybackKey {
-        PlaybackKey(cells: activeCells.map { CellKey(id: $0.id, media: $0.media?.id, clips: $0.clips) }, music: music)
+        PlaybackKey(cells: activeCells.map { CellKey(id: $0.id, media: $0.media?.id, clips: $0.clips) }, music: music, keepPitch: keepPitch)
     }
 
     var volumeKey: [VolumeKey] {

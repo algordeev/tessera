@@ -136,3 +136,13 @@ struct PlayerLayerView: UIViewRepresentable {
         if view.playerLayer.player !== player { view.playerLayer.player = player }
     }
 }
+
+func formatSpeed(_ speed: Double) -> String {
+    let rounded = (speed * 100).rounded() / 100
+    return (rounded == rounded.rounded() ? String(Int(rounded)) : String(format: "%g", rounded)) + "×"
+}
+
+func formatAngle(_ degrees: Double) -> String {
+    let rounded = degrees.rounded()
+    return "\(Int(rounded))°"
+}

@@ -186,46 +186,68 @@ struct TimelinePanel: View {
 
     @ViewBuilder
     private var toolsRow: some View {
-        Group {
-            if let ref = model.selectedClip {
-                switch ref.owner {
-                case .cell(let id):
-                    if let i = model.doc.cells.firstIndex(where: { $0.id == id }) {
-                        HStack(spacing: 10) {
-                            Button { model.toggleMute(i) } label: {
-                                Image(systemName: model.doc.cells[i].muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                    .frame(width: 28)
-                            }
-                            Slider(value: Binding(get: { model.doc.cells[i].volume },
-                                                  set: { model.doc.cells[i].volume = $0 }),
-                                   in: 0...1) { editing in if editing { model.checkpoint() } }
-                                .disabled(model.doc.cells[i].muted)
-                            Text("\(Int(model.doc.cells[i].volume * 100))%")
-                                .font(.caption.monospacedDigit())
-                                .frame(width: 38)
-                        }
-                    }
-                case .music:
-                    if let music = model.doc.music {
-                        HStack(spacing: 10) {
-                            Image(systemName: "music.note").frame(width: 20)
-                            Slider(value: Binding(get: { model.doc.music?.volume ?? 1 },
-                                                  set: { model.doc.music?.volume = $0 }),
-                                   in: 0...1) { editing in if editing { model.checkpoint() } }
-                            fadeMenu("In", value: music.fadeIn) { v in model.checkpoint(); model.doc.music?.fadeIn = v }
-                            fadeMenu("Out", value: music.fadeOut) { v in model.checkpoint(); model.doc.music?.fadeOut = v }
-                        }
-                    }
+        if let ref = model.selectedClip, let clip = model.clip(ref) {
+            VStack(spacing: 10) {
+                Picker("Clip tool", selection: $model.timelineShowsSpeed) {
+                    Text("Volume").tag(false)
+                    Text("Speed").tag(true)
                 }
-            } else {
-                Text(model.doc.hasTimedMedia ? "Tap a clip to trim, split, or move it · Pinch to zoom" : " ")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .pickerStyle(.segmented)
+
+                if model.timelineShowsSpeed {
+                    SpeedControls(speed: clip.speed,
+                                  sourceLength: clip.sourceDuration,
+                                  keepPitch: Binding(get: { model.doc.keepPitch },
+                                                     set: { model.checkpoint(); model.doc.keepPitch = $0 }),
+                                  onBegin: { model.checkpoint() },
+                                  onChange: { model.setSpeed($0, for: ref) })
+                } else {
+                    volumeRow(ref)
+                        .frame(height: 30)
+                }
+            }
+            .padding(.horizontal, 16)
+            .foregroundStyle(.white)
+        } else {
+            Text(model.doc.hasTimedMedia ? "Tap a clip to trim, split, move or change its speed · Pinch to zoom" : " ")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(height: 30)
+                .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private func volumeRow(_ ref: ClipRef) -> some View {
+        switch ref.owner {
+        case .cell(let id):
+            if let i = model.doc.cells.firstIndex(where: { $0.id == id }) {
+                HStack(spacing: 10) {
+                    Button { model.toggleMute(i) } label: {
+                        Image(systemName: model.doc.cells[i].muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .frame(width: 28)
+                    }
+                    Slider(value: Binding(get: { model.doc.cells[i].volume },
+                                          set: { model.doc.cells[i].volume = $0 }),
+                           in: 0...1) { editing in if editing { model.checkpoint() } }
+                        .disabled(model.doc.cells[i].muted)
+                    Text("\(Int(model.doc.cells[i].volume * 100))%")
+                        .font(.caption.monospacedDigit())
+                        .frame(width: 38)
+                }
+            }
+        case .music:
+            if let music = model.doc.music {
+                HStack(spacing: 10) {
+                    Image(systemName: "music.note").frame(width: 20)
+                    Slider(value: Binding(get: { model.doc.music?.volume ?? 1 },
+                                          set: { model.doc.music?.volume = $0 }),
+                           in: 0...1) { editing in if editing { model.checkpoint() } }
+                    fadeMenu("In", value: music.fadeIn) { v in model.checkpoint(); model.doc.music?.fadeIn = v }
+                    fadeMenu("Out", value: music.fadeOut) { v in model.checkpoint(); model.doc.music?.fadeOut = v }
+                }
             }
         }
-        .frame(height: 30)
-        .padding(.horizontal, 16)
-        .foregroundStyle(.white)
     }
 
     private func fadeMenu(_ title: String, value: Double, set: @escaping (Double) -> Void) -> some View {
@@ -287,7 +309,7 @@ struct ClipBlock: View {
                 .frame(width: w, height: height)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .overlay(alignment: .topLeading) {
-                    Text(badge)
+                    Text(abs(clip.speed - 1) > 0.001 ? badge + " · " + formatSpeed(clip.speed) : badge)
                         .font(.system(size: 9, weight: .bold))
                         .lineLimit(1)
                         .padding(.horizontal, 5)
@@ -320,7 +342,7 @@ struct ClipBlock: View {
             let count = min(max(Int((w / thumbWidth).rounded(.up)), 1), 300)
             HStack(spacing: 0) {
                 ForEach(0..<count, id: \.self) { k in
-                    let t = clip.sourceStart + Double((CGFloat(k) + 0.5) * thumbWidth / pps)
+                    let t = clip.sourceStart + Double((CGFloat(k) + 0.5) * thumbWidth / pps) * clip.speed
                     Image(uiImage: model.thumbnails.image(for: media, at: t) ?? media.preview)
                         .resizable()
                         .scaledToFill()
@@ -335,7 +357,7 @@ struct ClipBlock: View {
                 guard let waveform, !waveform.isEmpty else { return }
                 var x: CGFloat = 1
                 while x < size.width {
-                    let t = clip.sourceStart + Double(x / pps)
+                    let t = clip.sourceStart + Double(x / pps) * clip.speed
                     let i = min(max(Int(t * ThumbnailStore.waveRate), 0), waveform.count - 1)
                     let h = max(2, CGFloat(waveform[i]) * (size.height - 10))
                     ctx.fill(Path(roundedRect: CGRect(x: x, y: (size.height - h) / 2 + 3, width: 2, height: h), cornerRadius: 1),
