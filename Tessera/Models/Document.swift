@@ -1,7 +1,7 @@
 import SwiftUI
 import CoreImage
 
-struct RGBAColor: Hashable {
+struct RGBAColor: Hashable, Codable {
     var r: Double
     var g: Double
     var b: Double
@@ -46,28 +46,40 @@ struct RGBAColor: Hashable {
     ]
 }
 
-enum MediaKind: Hashable {
+enum MediaKind: String, Hashable, Codable {
     case photo
     case video
 }
 
-/// An imported photo or video. The original file is kept on disk untouched so exports
-/// can read full-resolution pixels; `preview` is a downsampled image for the UI.
-struct MediaItem: Identifiable, Hashable {
+/// An imported photo or video. The original file is kept untouched in the app's media library
+/// so exports read full-resolution pixels; `preview` is a downsampled image for the UI.
+/// Only the file name is stored, because the app container path changes between installs.
+struct MediaItem: Identifiable, Hashable, Codable {
     let id: UUID
     let kind: MediaKind
-    let url: URL
+    let fileName: String
     let pixelSize: CGSize      // display-oriented pixel size
     let duration: Double       // 0 for photos
     let frameRate: Float
-    let preview: UIImage
+
+    init(id: UUID, kind: MediaKind, url: URL, pixelSize: CGSize, duration: Double, frameRate: Float) {
+        self.id = id
+        self.kind = kind
+        self.fileName = url.lastPathComponent
+        self.pixelSize = pixelSize
+        self.duration = duration
+        self.frameRate = frameRate
+    }
+
+    var url: URL { MediaStore.directory.appendingPathComponent(fileName) }
+    var preview: UIImage { PreviewCache.shared.image(for: self) }
 
     static func == (a: MediaItem, b: MediaItem) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
 
 /// A piece of source media placed on the timeline.
-struct Clip: Identifiable, Hashable {
+struct Clip: Identifiable, Hashable, Codable {
     var id = UUID()
     var sourceStart: Double
     var sourceEnd: Double
@@ -77,7 +89,7 @@ struct Clip: Identifiable, Hashable {
     var timelineEnd: Double { timelineStart + duration }
 }
 
-struct CellState: Identifiable, Hashable {
+struct CellState: Identifiable, Hashable, Codable {
     var id = UUID()
     var media: MediaItem?
     var zoom: CGFloat = 1
@@ -115,18 +127,26 @@ struct CellState: Identifiable, Hashable {
     }
 }
 
-struct MusicTrack: Identifiable, Hashable {
+struct MusicTrack: Identifiable, Hashable, Codable {
     var id = UUID()
-    var url: URL
+    var fileName: String
     var title: String
     var duration: Double
     var clips: [Clip] = []
     var volume: Float = 1
     var fadeIn: Double = 0
     var fadeOut: Double = 0
+
+    init(url: URL, title: String, duration: Double) {
+        self.fileName = url.lastPathComponent
+        self.title = title
+        self.duration = duration
+    }
+
+    var url: URL { MediaStore.directory.appendingPathComponent(fileName) }
 }
 
-struct CollageDocument: Hashable {
+struct CollageDocument: Hashable, Codable {
     var format: AspectFormat
     var layout: LayoutNode
     var cells: [CellState]

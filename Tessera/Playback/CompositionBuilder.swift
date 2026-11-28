@@ -199,7 +199,7 @@ enum CompositionBuilder {
 /// A one-second black clip, generated once, used as a timing source for photo + music exports.
 enum BlankVideo {
     static func url() async throws -> URL {
-        let url = MediaStore.directory.appendingPathComponent("blank.mov")
+        let url = MediaStore.tempDirectory.appendingPathComponent("blank.mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)

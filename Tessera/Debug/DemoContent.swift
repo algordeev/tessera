@@ -8,6 +8,41 @@ import UIKit
 enum DemoContent {
     static var isDemo: Bool { ProcessInfo.processInfo.arguments.contains("-demo") || isSelfTest }
     static var isSelfTest: Bool { ProcessInfo.processInfo.arguments.contains("-selftest") }
+    static var isPersistTest: Bool { ProcessInfo.processInfo.arguments.contains("-persisttest") }
+
+    /// Saves the demo project, reloads it, and exercises duplicate / rename / delete / media cleanup.
+    /// Leaves the original project saved so it shows on the home screen. Report: Documents/persisttest.txt.
+    @MainActor
+    static func runPersistenceTest() async {
+        var r: [String] = []
+        let store = ProjectStore.shared
+        func mediaFiles() -> Int { (try? FileManager.default.contentsOfDirectory(atPath: MediaStore.directory.path).count) ?? -1 }
+        defer {
+            try? r.joined(separator: "\n").write(to: documents.appendingPathComponent("persisttest.txt"), atomically: true, encoding: .utf8)
+        }
+        guard let model = await makeModel() else { r.append("DEMO FAIL"); return }
+        let before = store.projects.count
+        await model.saveNow()
+        r.append("saved: projects \(before)->\(store.projects.count), thumbnail=\(store.projects.first?.thumbnail?.size ?? .zero)")
+        guard let file = store.load(model.id) else { r.append("LOAD FAIL"); return }
+        r.append("roundtrip: docEqual=\(file.document == model.doc) layout=\(file.document.layout == model.doc.layout) " +
+                 "corner=\(file.document.cornerRadius) clips=\(file.document.cells.map(\.clips.count)) name=\(file.name)")
+        PreviewCacheProbe.flush()
+        let restored = EditorModel(project: file)
+        r.append("previews from disk: " + restored.doc.activeCells.compactMap { $0.media?.preview.size }
+            .map { "\(Int($0.width))x\(Int($0.height))" }.joined(separator: ", "))
+        r.append("media files on disk: \(mediaFiles())")
+
+        store.duplicate(model.id)
+        guard let copy = store.projects.first, copy.id != model.id else { r.append("DUPLICATE FAIL"); return }
+        store.rename(copy.id, to: "Renamed copy")
+        r.append("duplicate+rename: count=\(store.projects.count) name=\(store.projects.first { $0.id == copy.id }?.name ?? "-")")
+        store.delete(copy.id)
+        r.append("delete copy: count=\(store.projects.count) media files=\(mediaFiles()) (shared media must survive)")
+        store.reload()
+        r.append("reload: count=\(store.projects.count) first=\(store.projects.first?.name ?? "-")")
+        r.append("DONE")
+    }
 
     @MainActor
     static func makeModel() async -> EditorModel? {
@@ -123,5 +158,12 @@ enum DemoContent {
         await writer.finishWriting()
         return url
     }
+}
+#endif
+
+#if DEBUG
+/// Lets the persistence test prove previews reload from disk rather than memory.
+enum PreviewCacheProbe {
+    static func flush() { PreviewCache.shared.removeAllFromMemory() }
 }
 #endif

@@ -8,7 +8,11 @@ struct HomeView: View {
     @State private var filter: PHPickerFilter = .any(of: [.images, .videos])
     @State private var format = AspectFormat.all[0]
     @State private var countFilter = 0
+    @State private var renaming: ProjectSummary?
+    @State private var renameText = ""
+    @State private var deleting: ProjectSummary?
 
+    private var store: ProjectStore { ProjectStore.shared }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
 
     var body: some View {
@@ -16,6 +20,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 28) {
                 header
                 startCards
+                if !store.projects.isEmpty { projectsSection }
                 formatStrip
                 templates
             }
@@ -35,8 +40,25 @@ struct HomeView: View {
         .fullScreenCover(item: $editor) { model in
             EditorView(model: model)
         }
+        .alert("Rename Project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Save") {
+                if let p = renaming { store.rename(p.id, to: renameText) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Delete “\(deleting?.name ?? "")”?",
+                            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                            titleVisibility: .visible) {
+            Button("Delete Project", role: .destructive) {
+                if let p = deleting { store.delete(p.id) }
+            }
+        } message: {
+            Text("This can't be undone. Your originals in Photos aren't affected.")
+        }
         #if DEBUG
         .task {
+            if DemoContent.isPersistTest { await DemoContent.runPersistenceTest(); return }
             guard DemoContent.isDemo, editor == nil, let model = await DemoContent.makeModel() else { return }
             editor = model
             if DemoContent.isSelfTest { await DemoContent.runSelfTest(doc: model.doc) }
@@ -111,6 +133,45 @@ struct HomeView: View {
         .buttonStyle(.plain)
     }
 
+    private var projectsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("My Projects").font(.title3.bold())
+                Spacer()
+                Text("\(store.projects.count)").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 20)
+
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(store.projects) { project in
+                        Button { open(project) } label: { ProjectCard(project: project) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button {
+                                    renameText = project.name
+                                    renaming = project
+                                } label: { Label("Rename", systemImage: "pencil") }
+                                Button { store.duplicate(project.id) } label: {
+                                    Label("Duplicate", systemImage: "plus.square.on.square")
+                                }
+                                Button(role: .destructive) { deleting = project } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func open(_ project: ProjectSummary) {
+        guard let file = store.load(project.id) else { return }
+        editor = EditorModel(project: file)
+    }
+
     private var formatStrip: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Format").font(.title3.bold()).padding(.horizontal, 20)
@@ -174,5 +235,45 @@ struct HomeView: View {
             }
             .padding(.horizontal, 20)
         }
+    }
+}
+
+struct ProjectCard: View {
+    let project: ProjectSummary
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised)
+                if let thumb = project.thumbnail {
+                    Image(uiImage: thumb)
+                        .resizable()
+                        .scaledToFit()
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .padding(10)
+                } else {
+                    Image(systemName: "square.grid.2x2").font(.title).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 140, height: 140)
+            .overlay(alignment: .bottomTrailing) {
+                if project.duration > 0 {
+                    Label(formatTime(project.duration, tenths: false), systemImage: "play.fill")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.65)))
+                        .foregroundStyle(.white)
+                        .padding(8)
+                }
+            }
+            Text(project.name)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+            Text(project.updatedAt.formatted(.relative(presentation: .named)))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(width: 140, alignment: .leading)
     }
 }

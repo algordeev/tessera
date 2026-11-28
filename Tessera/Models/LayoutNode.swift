@@ -3,14 +3,14 @@ import Foundation
 
 /// `.horizontal` places children side by side (the divider is vertical),
 /// `.vertical` stacks children top to bottom (the divider is horizontal).
-enum SplitAxis: Hashable {
+enum SplitAxis: String, Hashable, Codable {
     case horizontal
     case vertical
 }
 
 /// A collage layout is a binary tree of splits. Every split owns a draggable divider,
 /// which makes all borders between cells adjustable.
-indirect enum LayoutNode: Hashable {
+indirect enum LayoutNode: Hashable, Codable {
     case leaf(Int)
     case split(SplitAxis, CGFloat, LayoutNode, LayoutNode)
 

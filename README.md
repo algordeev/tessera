@@ -26,6 +26,8 @@ Video export is much faster on a real device than in the Simulator, because the 
 - **Music**: import any audio file from Files.
 - **Bigger preview**: full-screen playback.
 - **Undo / redo** for every edit.
+- **Saved projects**: every change autosaves. Projects appear under *My Projects* on the home screen;
+  long-press a project to rename, duplicate or delete it.
 - **Save to Photos**:
   - Photos-only collages save as HEIC, JPEG or PNG.
   - Collages with video or music save as HEVC `.mov`.
@@ -37,7 +39,8 @@ Video export is much faster on a real device than in the Simulator, because the 
 | Folder | What's inside |
 | --- | --- |
 | `Models/` | `LayoutNode` (split tree + template catalog), `CollageDocument`, `CollageGeometry` (shared math for preview and export) |
-| `Editor/` | `EditorModel`: editing state, undo, import, clip operations |
+| `Editor/` | `EditorModel`: editing state, undo, autosave, import, clip operations |
+| `Persistence/` | `ProjectStore`: saving, listing, renaming, duplicating, deleting projects; removes unused media |
 | `Playback/` | `PlaybackEngine` (synced AVPlayers per cell), `CompositionBuilder` (AVComposition for preview and export) |
 | `Render/` | `CollageRenderer` (Core Image), `CollageCompositor` (custom AVVideoCompositing), `Exporter` |
 | `Views/` | Home, Editor, Canvas, Panels, Timeline, Preview, Export |
@@ -47,10 +50,17 @@ Video export is much faster on a real device than in the Simulator, because the 
 
 - `-demo`: opens the editor with generated test videos and a photo (no photo library needed).
 - `-demo -timeline`: same, opening on the Timeline tab with a clip selected.
+- `-persisttest`: saves the demo project, reloads it, and tests duplicate/rename/delete; report in `Documents/persisttest.txt`.
 - `-selftest`: also renders a photo and a video export and writes a report to the app's `Documents/selftest.txt`.
+
+## How projects are stored
+
+- `Application Support/Projects/<id>/project.json` + `thumb.jpg` for each project.
+- `Application Support/Media/`: imported originals shared by all projects. This folder is excluded from iCloud backup,
+  because it holds copies of the user's own Photos/Files items. Media unused by any project is deleted at launch and after a project is deleted.
+  If a file goes missing (for example after restoring a backup), that cell opens empty instead of failing.
 
 ## Not built yet
 
-- Saved projects / drafts (imported media lives in the temp folder while you edit).
 - Text, stickers, filters, speed control, transitions.
 - Music from the Apple Music library (DRM); use files from the Files app instead.

@@ -19,14 +19,67 @@ enum ImportError: LocalizedError {
 }
 
 enum MediaStore {
+    /// Permanent library of imported originals, shared by all saved projects.
+    /// Excluded from iCloud backup: these are copies of the user's own Photos/Files items.
     static let directory: URL = {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TesseraMedia", isDirectory: true)
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var dir = base.appendingPathComponent("Media", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
+    }()
+
+    /// Scratch space for export output and generated helper files.
+    static let tempDirectory: URL = {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("TesseraTemp", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()
 
+    static let previewSuffix = ".preview.jpg"
+
     static func newURL(ext: String) -> URL {
         directory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+    }
+
+    static func tempURL(ext: String) -> URL {
+        tempDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(ext)
+    }
+
+    static func previewURL(for fileName: String) -> URL {
+        directory.appendingPathComponent(fileName + previewSuffix)
+    }
+}
+
+/// In-memory + on-disk cache of the downsampled preview images used by the editor UI.
+final class PreviewCache: @unchecked Sendable {
+    static let shared = PreviewCache()
+    private let cache = NSCache<NSString, UIImage>()
+
+    private init() { cache.countLimit = 150 }
+
+    func removeAllFromMemory() { cache.removeAllObjects() }
+
+    func store(_ image: UIImage, for fileName: String) {
+        cache.setObject(image, forKey: fileName as NSString)
+        if let data = image.jpegData(compressionQuality: 0.85) {
+            try? data.write(to: MediaStore.previewURL(for: fileName), options: .atomic)
+        }
+    }
+
+    func image(for media: MediaItem) -> UIImage {
+        let key = media.fileName as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        var image = UIImage(contentsOfFile: MediaStore.previewURL(for: media.fileName).path)
+        if image == nil, media.kind == .photo, let regenerated = MediaImporter.thumbnail(url: media.url, maxPixel: 2048) {
+            store(regenerated, for: media.fileName)
+            image = regenerated
+        }
+        guard let image else { return UIImage() }
+        cache.setObject(image, forKey: key)
+        return image
     }
 }
 
@@ -67,17 +120,26 @@ enum MediaImporter {
         let orientation = (props[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
         if orientation >= 5 { swap(&w, &h) }
 
+        guard let preview = thumbnail(source: source, maxPixel: 2048) else { throw ImportError.unreadable }
+        if w == 0 || h == 0 { w = Double(preview.size.width); h = Double(preview.size.height) }
+        PreviewCache.shared.store(preview, for: url.lastPathComponent)
+        return MediaItem(id: UUID(), kind: .photo, url: url, pixelSize: CGSize(width: w, height: h),
+                         duration: 0, frameRate: 0)
+    }
+
+    static func thumbnail(url: URL, maxPixel: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return thumbnail(source: source, maxPixel: maxPixel)
+    }
+
+    private static func thumbnail(source: CGImageSource, maxPixel: Int) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2048,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
         ]
-        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
-            throw ImportError.unreadable
-        }
-        if w == 0 || h == 0 { w = Double(cg.width); h = Double(cg.height) }
-        return MediaItem(id: UUID(), kind: .photo, url: url, pixelSize: CGSize(width: w, height: h),
-                         duration: 0, frameRate: 0, preview: UIImage(cgImage: cg))
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: cg)
     }
 
     static func makeVideo(url: URL) async throws -> MediaItem {
@@ -91,14 +153,11 @@ enum MediaImporter {
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 1280, height: 1280)
-        let poster: UIImage
         if let (cg, _) = try? await generator.image(at: .zero) {
-            poster = UIImage(cgImage: cg)
-        } else {
-            poster = UIImage()
+            PreviewCache.shared.store(UIImage(cgImage: cg), for: url.lastPathComponent)
         }
         return MediaItem(id: UUID(), kind: .video, url: url, pixelSize: pixelSize,
-                         duration: duration, frameRate: fps, preview: poster)
+                         duration: duration, frameRate: fps)
     }
 
     static func loadMusic(from url: URL) async throws -> MusicTrack {

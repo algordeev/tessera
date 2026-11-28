@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import CoreImage
 import Observation
 
 enum ClipOwner: Hashable {
@@ -15,7 +16,9 @@ struct ClipRef: Hashable {
 @MainActor
 @Observable
 final class EditorModel: Identifiable {
-    let id = UUID()
+    let id: UUID              // also the saved project's id
+    var name: String
+    let createdAt: Date
     var doc: CollageDocument
     var selectedCell: Int?
     var selectedClip: ClipRef?
@@ -30,8 +33,65 @@ final class EditorModel: Identifiable {
     let engine = PlaybackEngine()
     let thumbnails = ThumbnailStore()
 
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var isSaved = false
+
     init(template: LayoutTemplate, format: AspectFormat) {
+        id = UUID()
+        name = Date.now.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+        createdAt = .now
         doc = CollageDocument(format: format, layout: template.root)
+    }
+
+    init(project: ProjectFile) {
+        id = project.id
+        name = project.name
+        createdAt = project.createdAt
+        doc = project.document
+        isSaved = true
+        for cell in doc.cells {
+            if let media = cell.media { thumbnails.request(media) }
+        }
+        if let music = doc.music { thumbnails.requestWaveform(music) }
+    }
+
+    // MARK: Saving
+
+    /// Autosave, debounced so rapid edits (drags, sliders) write once they settle.
+    func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await self?.saveNow()
+        }
+    }
+
+    func saveNow() async {
+        saveTask?.cancel()
+        // A project with nothing in it isn't worth keeping until the user adds media.
+        guard !doc.isEmpty || isSaved else { return }
+        let file = ProjectFile(id: id, name: name, createdAt: createdAt, updatedAt: .now, document: doc)
+        let thumbnail = await Self.renderThumbnail(doc)
+        ProjectStore.shared.save(file, thumbnail: thumbnail)
+        isSaved = true
+    }
+
+    nonisolated static func renderThumbnail(_ doc: CollageDocument) async -> Data? {
+        await Task.detached(priority: .utility) {
+            let long: CGFloat = 480
+            let r = doc.format.ratio
+            let size = r >= 1
+                ? CGSize(width: long, height: (long / r).rounded())
+                : CGSize(width: (long * r).rounded(), height: long)
+            var images: [Int: CIImage] = [:]
+            for (i, cell) in doc.activeCells.enumerated() {
+                if let cg = cell.media?.preview.cgImage { images[i] = CIImage(cgImage: cg) }
+            }
+            let image = CollageRenderer.compose(scene: RenderScene(doc: doc, sources: []), size: size) { images[$0] }
+            guard let cg = CIContext().createCGImage(image, from: image.extent) else { return nil }
+            return UIImage(cgImage: cg).jpegData(compressionQuality: 0.8)
+        }.value
     }
 
     // MARK: Undo

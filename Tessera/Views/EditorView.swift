@@ -31,11 +31,12 @@ enum EditorTab: String, CaseIterable, Identifiable {
 struct EditorView: View {
     @Bindable var model: EditorModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tab: EditorTab = .layout
     @State private var showPreview = false
     @State private var showExport = false
-    @State private var confirmClose = false
+    @State private var isClosing = false
     @State private var showPicker = false
     @State private var pickerTarget: Int?
     @State private var pickerItems: [PhotosPickerItem] = []
@@ -73,6 +74,10 @@ struct EditorView: View {
                 Task { await model.importMusic(from: url) }
             }
         }
+        .onChange(of: model.doc) { _, _ in model.scheduleSave() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { Task { await model.saveNow() } }
+        }
         .onChange(of: model.doc.playbackKey) { _, _ in model.engine.sync(with: model.doc) }
         .onChange(of: model.doc.volumeKey) { _, _ in model.engine.applyVolumes(model.doc) }
         .task {
@@ -89,9 +94,6 @@ struct EditorView: View {
         }
         .fullScreenCover(isPresented: $showPreview) { PreviewView(model: model) }
         .sheet(isPresented: $showExport) { ExportView(model: model) }
-        .confirmationDialog("Discard this collage?", isPresented: $confirmClose, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) { close() }
-        }
         .alert("Import", isPresented: Binding(get: { model.errorMessage != nil },
                                                set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -104,11 +106,10 @@ struct EditorView: View {
 
     private var topBar: some View {
         HStack(spacing: 18) {
-            Button {
-                if model.doc.isEmpty { close() } else { confirmClose = true }
-            } label: {
-                Image(systemName: "xmark").font(.system(size: 17, weight: .semibold))
+            Button { close() } label: {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
             }
+            .disabled(isClosing)
             Spacer()
             Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!model.canUndo)
@@ -222,9 +223,15 @@ struct EditorView: View {
         showPicker = true
     }
 
+    /// Saves (if there's anything to keep), then leaves the editor.
     private func close() {
-        model.engine.teardown()
-        dismiss()
+        isClosing = true
+        model.engine.pause()
+        Task {
+            await model.saveNow()
+            model.engine.teardown()
+            dismiss()
+        }
     }
 }
 

@@ -119,7 +119,7 @@ enum Exporter {
 
     static func exportVideo(doc: CollageDocument, size: CGSize, fps: Int, progress: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let bundle = try await CompositionBuilder.exportBundle(doc: doc, renderSize: size, fps: fps)
-        let url = MediaStore.newURL(ext: "mov")
+        let url = MediaStore.tempURL(ext: "mov")
         guard let session = AVAssetExportSession(asset: bundle.composition, presetName: AVAssetExportPresetHEVCHighestQuality)
                 ?? AVAssetExportSession(asset: bundle.composition, presetName: AVAssetExportPresetHighestQuality) else {
             throw ExportError.exportFailed

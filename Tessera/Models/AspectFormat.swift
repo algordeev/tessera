@@ -1,6 +1,6 @@
 import CoreGraphics
 
-struct AspectFormat: Identifiable, Hashable {
+struct AspectFormat: Identifiable, Hashable, Codable {
     let id: String
     let name: String
     let width: CGFloat
