@@ -63,6 +63,9 @@ Light and dark mode included.
 ## Support URL
 https://algordeev.github.io/tessera/
 
+## Support email
+tessera.helpline@gmail.com (shown on the support page; also use it as the contact in App Review Information)
+
 ## Privacy Policy URL
 https://algordeev.github.io/tessera/privacy.html
 
