@@ -3,12 +3,12 @@
 Copy each field into App Store Connect. Character limits are Apple's.
 
 ## Name (30)
-Tessera
+Tessera: Photo & Video Collage
 
-If the name is taken: `Tessera: Photo & Video Collage`
+(The home screen still shows "Tessera"; "Tessera" alone was taken on the App Store.)
 
 ## Subtitle (30)
-Photo & Video Collage Maker
+Layouts, music, trim & speed
 
 ## Category
 Primary: Photo & Video · Secondary: Graphics & Design
@@ -23,7 +23,7 @@ Free
 Mix photos and videos in one collage. Trim, speed up and rotate clips, add music, and save in original quality.
 
 ## Keywords (100, comma-separated, no spaces after commas)
-grid,layout,frame,montage,split screen,story,reels,combine,slideshow,music,edit,pic,join,mixer,blend
+grid,frame,montage,split screen,story,reels,combine,slideshow,editor,maker,pic,join,mixer,template
 
 ## Description (4000)
 Tessera turns your photos and videos into collages that play together, ready to save or share.
