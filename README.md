@@ -1,6 +1,6 @@
 # Tessera — photo & video collage maker for iPhone
 
-SwiftUI app for iOS 18+. No third-party dependencies.
+SwiftUI app for iOS 18+, in light and dark mode. No third-party dependencies.
 
 ## Run it on your iPhone
 
@@ -30,6 +30,8 @@ Video export is much faster on a real device than in the Simulator, because the 
 - **Music**: import any audio file from Files.
 - **Bigger preview**: full-screen playback.
 - **Undo / redo** for every edit.
+- **Light and dark mode**: follows the iPhone setting until you tap the sun/moon button on the home screen,
+  then remembers your choice. The full-screen preview always stays dark.
 - **Saved projects**: every change autosaves. Projects appear under *My Projects* on the home screen;
   long-press a project to rename, duplicate or delete it.
 - **Save to Photos**:

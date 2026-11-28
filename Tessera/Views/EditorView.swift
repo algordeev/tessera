@@ -147,7 +147,7 @@ struct EditorView: View {
             .opacity(model.doc.isEmpty ? 0.5 : 1)
         }
         .font(.system(size: 17, weight: .medium))
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .padding(.horizontal, 18)
         .padding(.vertical, 10)
     }
@@ -222,7 +222,7 @@ struct EditorView: View {
                         Text(t.title).font(.caption2.weight(.semibold))
                     }
                     .frame(maxWidth: .infinity)
-                    .foregroundStyle(tab == t ? Theme.accent : Color.white.opacity(0.6))
+                    .foregroundStyle(tab == t ? Theme.accent : Theme.inkSecondary)
                 }
                 .buttonStyle(.plain)
             }
@@ -279,9 +279,10 @@ struct TransportBar: View {
                 Image(systemName: engine.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 17, weight: .bold))
                     .frame(width: 38, height: 38)
-                    .background(Circle().fill(Theme.raised))
+                    .background(Circle().fill(Theme.card))
+                    .shadow(color: Theme.cardShadow, radius: 6, y: 2)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
             Slider(value: Binding(get: { engine.currentTime }, set: { engine.scrub(to: $0) }),
                    in: 0...max(engine.duration, 0.01)) { editing in
                 if !editing { engine.seek(to: engine.currentTime) }

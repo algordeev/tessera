@@ -11,6 +11,9 @@ struct HomeView: View {
     @State private var renaming: ProjectSummary?
     @State private var renameText = ""
     @State private var deleting: ProjectSummary?
+    /// "" follows the iPhone setting; "light" or "dark" once the user taps the toggle.
+    @AppStorage(AppAppearance.storageKey) private var appearance = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     private var store: ProjectStore { ProjectStore.shared }
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 4)
@@ -68,13 +71,30 @@ struct HomeView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("Tessera")
-                .font(.system(size: 40, weight: .heavy, design: .rounded))
-                .foregroundStyle(Theme.gradient)
-            Text("Photo & video collages")
-                .font(.headline)
-                .foregroundStyle(.secondary)
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Tessera")
+                    .font(.system(size: 40, weight: .heavy, design: .rounded))
+                    .foregroundStyle(Theme.gradient)
+                Text("Photo & video collages")
+                    .font(.headline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            // Switches straight between light and dark; the choice is remembered.
+            Button {
+                appearance = colorScheme == .dark ? "light" : "dark"
+            } label: {
+                Image(systemName: colorScheme == .dark ? "sun.max" : "moon")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Theme.card))
+                    .shadow(color: Theme.cardShadow, radius: 8, y: 2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(colorScheme == .dark ? "Switch to light mode" : "Switch to dark mode")
+            .padding(.top, 4)
         }
         .padding(.horizontal, 20)
     }
@@ -129,7 +149,8 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.raised))
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Theme.card))
+            .shadow(color: Theme.cardShadow, radius: 10, y: 3)
         }
         .buttonStyle(.plain)
     }
@@ -184,7 +205,7 @@ struct HomeView: View {
                             VStack(spacing: 6) {
                                 let box = fitSize(ratio: f.ratio, in: CGSize(width: 34, height: 34))
                                 RoundedRectangle(cornerRadius: 4)
-                                    .strokeBorder(selected ? Theme.accent : Color.white.opacity(0.6), lineWidth: 2)
+                                    .strokeBorder(selected ? Theme.accent : Theme.inkFaint, lineWidth: 2)
                                     .frame(width: box.width, height: box.height)
                                     .frame(width: 38, height: 38)
                                 Text(f.id).font(.caption.bold())
@@ -192,8 +213,9 @@ struct HomeView: View {
                             }
                             .frame(width: 68, height: 92)
                             .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(selected ? Theme.accent.opacity(0.18) : Theme.raised))
-                            .foregroundStyle(selected ? Theme.accent : Color.white)
+                                .fill(selected ? Theme.accent.opacity(0.14) : Theme.card))
+                            .shadow(color: Theme.cardShadow, radius: 4, y: 1)
+                            .foregroundStyle(selected ? Theme.accent : Theme.ink)
                         }
                         .buttonStyle(.plain)
                     }
@@ -226,7 +248,8 @@ struct HomeView: View {
                             .foregroundStyle(.secondary)
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(LayoutCatalog.templates(for: n)) { t in
-                                TemplateThumb(layout: t.root, ratio: format.ratio)
+                                TemplateThumb(layout: t.root, ratio: format.ratio, background: Theme.card)
+                                    .shadow(color: Theme.cardShadow, radius: 4, y: 1)
                                     .aspectRatio(1, contentMode: .fit)
                                     .onTapGesture { editor = EditorModel(template: t, format: format) }
                             }
@@ -245,7 +268,8 @@ struct ProjectCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.raised)
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.card)
+                    .shadow(color: Theme.cardShadow, radius: 10, y: 3)
                 if let thumb = project.thumbnail {
                     Image(uiImage: thumb)
                         .resizable()

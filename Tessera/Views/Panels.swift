@@ -52,7 +52,7 @@ struct RatioPanel: View {
                         VStack(spacing: 6) {
                             let box = fitSize(ratio: f.ratio, in: CGSize(width: 36, height: 36))
                             RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(selected ? Theme.accent : Color.white.opacity(0.65), lineWidth: 2)
+                                .strokeBorder(selected ? Theme.accent : Theme.inkFaint, lineWidth: 2)
                                 .frame(width: box.width, height: box.height)
                                 .frame(width: 40, height: 40)
                             Text(f.id).font(.caption.bold())
@@ -61,7 +61,7 @@ struct RatioPanel: View {
                         .frame(width: 72, height: 100)
                         .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .fill(selected ? Theme.accent.opacity(0.18) : Theme.raised))
-                        .foregroundStyle(selected ? Theme.accent : Color.white)
+                        .foregroundStyle(selected ? Theme.accent : Theme.ink)
                     }
                     .buttonStyle(.plain)
                 }
@@ -104,7 +104,7 @@ struct ColorPanel: View {
                         Circle()
                             .fill(c.color)
                             .frame(width: 40, height: 40)
-                            .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
                             .overlay(Circle().strokeBorder(Theme.accent, lineWidth: model.doc.background == c ? 3 : 0).padding(-4))
                             .onTapGesture {
                                 model.checkpoint()

@@ -41,6 +41,7 @@ struct PreviewView: View {
             }
         }
         .statusBarHidden()
+        .environment(\.colorScheme, .dark)
         .onAppear { if model.doc.hasTimedMedia && !model.engine.isPlaying { model.engine.play() } }
     }
 }

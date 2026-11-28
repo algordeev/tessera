@@ -65,7 +65,7 @@ struct RotatePanel: View {
                             let deg = i * 5
                             let major = deg % 45 == 0, mid = deg % 15 == 0
                             Rectangle()
-                                .fill(Color.white.opacity(major ? 0.8 : (mid ? 0.45 : 0.25)))
+                                .fill(Theme.ink.opacity(major ? 0.8 : (mid ? 0.45 : 0.25)))
                                 .frame(width: 1, height: major ? 24 : (mid ? 16 : 9))
                             if i < 36 { Spacer(minLength: 0) }
                         }
@@ -130,7 +130,7 @@ struct RotatePanel: View {
                     .fill(active ? Theme.accent.opacity(0.22) : Theme.raised))
                 Text(title).font(.caption2.weight(.medium))
             }
-            .foregroundStyle(active ? Theme.accent : Color.white)
+            .foregroundStyle(active ? Theme.accent : Theme.ink)
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
@@ -161,7 +161,7 @@ struct SpeedControls: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 34)
                             .background(Capsule().fill(selected ? AnyShapeStyle(Theme.gradient) : AnyShapeStyle(Theme.raised)))
-                            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.8))
+                            .foregroundStyle(selected ? Color.white : Theme.ink.opacity(0.8))
                     }
                     .buttonStyle(.plain)
                 }

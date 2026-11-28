@@ -11,7 +11,8 @@ struct CanvasContainer: View {
             let size = fitSize(ratio: model.doc.format.ratio,
                                in: CGSize(width: geo.size.width - 32, height: geo.size.height - 24))
             CollageCanvas(model: model, size: size, interactive: true, showDividers: showDividers, onEmptyTap: onEmptyTap)
-                .shadow(color: .black.opacity(0.55), radius: 18, y: 8)
+                .overlay(Rectangle().stroke(Theme.canvasOutline, lineWidth: 1))
+                .shadow(color: Theme.canvasShadow, radius: 18, y: 8)
                 .position(x: geo.size.width / 2, y: geo.size.height / 2)
                 .animation(.spring(duration: 0.35), value: model.doc.format)
         }
@@ -145,12 +146,12 @@ struct CellView: View {
 
     private var placeholder: some View {
         ZStack {
-            Color.gray.opacity(0.28)
+            Theme.placeholderFill
             Image(systemName: "plus")
                 .font(.system(size: max(14, min(frame.width, frame.height) * 0.16), weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.ink)
                 .padding(10)
-                .background(Circle().fill(Color.black.opacity(0.28)))
+                .background(Circle().fill(Theme.placeholderCircle))
         }
     }
 
@@ -243,6 +244,7 @@ struct DividerHandles: View {
                     : CGPoint(x: area.midX, y: area.minY + d.ratio * area.height)
                 Capsule()
                     .fill(Color.white)
+                    .overlay(Capsule().strokeBorder(Theme.handleOutline, lineWidth: 1))
                     .frame(width: horizontal ? 7 : 34, height: horizontal ? 34 : 7)
                     .overlay(Capsule().strokeBorder(Theme.accent, lineWidth: active == d.id ? 2 : 0))
                     .shadow(color: .black.opacity(0.45), radius: 3)

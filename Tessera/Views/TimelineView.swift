@@ -68,7 +68,7 @@ struct TimelinePanel: View {
             iconButton("trash", "Delete", enabled: model.selectedClip != nil) { model.deleteSelectedClip() }
             iconButton(model.doc.music == nil ? "music.note" : "music.note.list", "Music", enabled: true, action: onAddMusic)
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Theme.ink)
         .padding(.horizontal, 16)
     }
 
@@ -112,13 +112,13 @@ struct TimelinePanel: View {
 
                 // Playhead
                 Rectangle()
-                    .fill(Color.white)
+                    .fill(Theme.ink)
                     .frame(width: 2, height: geo.size.height)
                     .shadow(color: .black.opacity(0.6), radius: 2)
                     .offset(x: half - 1)
                     .allowsHitTesting(false)
                 Circle()
-                    .fill(Color.white)
+                    .fill(Theme.ink)
                     .frame(width: 10, height: 10)
                     .offset(x: half - 5, y: -3)
                     .allowsHitTesting(false)
@@ -207,7 +207,7 @@ struct TimelinePanel: View {
                 }
             }
             .padding(.horizontal, 16)
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.ink)
         } else {
             Text(model.doc.hasTimedMedia ? "Tap a clip to trim, split, move or change its speed · Pinch to zoom" : " ")
                 .font(.caption)
@@ -277,7 +277,7 @@ struct TrackRow: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 6).fill(Color.white.opacity(0.04))
+            RoundedRectangle(cornerRadius: 6).fill(Theme.trackFill)
             ForEach(clips) { clip in
                 ClipBlock(model: model, ref: ClipRef(owner: owner, clipID: clip.id), clip: clip, tint: tint,
                           media: media, waveform: waveform, badge: badge, pps: pps, height: TimelinePanel.rowHeight)
@@ -321,7 +321,7 @@ struct ClipBlock: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(selected ? Color.white : tint.opacity(0.8), lineWidth: selected ? 2.5 : 1)
+                        .strokeBorder(selected ? Theme.ink : tint.opacity(0.8), lineWidth: selected ? 2.5 : 1)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { model.selectedClip = selected ? nil : ref }
@@ -383,12 +383,12 @@ struct ClipBlock: View {
 
     private func handle(leading: Bool) -> some View {
         RoundedRectangle(cornerRadius: 4, style: .continuous)
-            .fill(Color.white)
+            .fill(Theme.ink)
             .frame(width: 14, height: height)
             .overlay(
                 Image(systemName: leading ? "chevron.compact.left" : "chevron.compact.right")
                     .font(.system(size: 13, weight: .heavy))
-                    .foregroundStyle(.black)
+                    .foregroundStyle(Theme.panel)
             )
             .contentShape(Rectangle().inset(by: -8))
             .highPriorityGesture(
@@ -426,9 +426,9 @@ struct RulerView: View {
                 let x = CGFloat(t) * pps
                 let isMajor = i % 4 == 0
                 ctx.fill(Path(CGRect(x: x, y: isMajor ? 8 : 11, width: 1, height: isMajor ? 8 : 5)),
-                         with: .color(.white.opacity(isMajor ? 0.6 : 0.3)))
+                         with: .color(Theme.ink.opacity(isMajor ? 0.6 : 0.3)))
                 if isMajor {
-                    ctx.draw(Text(formatTime(t, tenths: major < 1)).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.6)),
+                    ctx.draw(Text(formatTime(t, tenths: major < 1)).font(.system(size: 9, weight: .medium)).foregroundStyle(Theme.inkSecondary),
                              at: CGPoint(x: x + 3, y: 4), anchor: .leading)
                 }
                 i += 1
