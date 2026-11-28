@@ -1,7 +1,8 @@
 import AVFoundation
 import CoreImage
 
-final class CollageInstruction: NSObject, AVVideoCompositionInstructionProtocol {
+/// Immutable after init, so it's safe to hand to the compositor's background queue.
+final class CollageInstruction: NSObject, AVVideoCompositionInstructionProtocol, @unchecked Sendable {
     let timeRange: CMTimeRange
     let enablePostProcessing = false
     let containsTweening = true
